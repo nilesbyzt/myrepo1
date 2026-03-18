@@ -1,0 +1,181 @@
+---
+title: "HW6 Instructions"
+author: "Data Science 2"
+editor: visual
+format: pdf
+execute:
+  echo: true
+  message: false
+  warning: false
+---
+
+```{r setup}
+library(tidyverse)
+library(tidytext)
+library(schrute)
+```
+
+# The Office
+
+Let's continue to work with *The Office* text from the [schrute](https://cran.r-project.org/web/packages/schrute/index.html) package.
+
+# Sentiment Analysis
+
+### Over Time
+
+Calculate the sentiment score (positive - negative) for each episode, and plot this variable over time.
+
+```{r}
+episode_sentiment <- theoffice |> 
+  unnest_tokens(word, text) |> 
+  inner_join(get_sentiments("bing"), by = "word") |>
+  group_by(season, episode, episode_name) |> 
+  summarize(
+    pos_score = sum(sentiment == "positive"),
+    neg_score = sum(sentiment == "negative"),
+    sent_score = pos_score - neg_score,
+    .groups = "drop"
+  )
+
+episode_sentiment <- episode_sentiment |>
+  arrange(season, episode) |>
+  mutate(ep_index = row_number())
+
+p1<-ggplot(episode_sentiment,
+       aes(x = ep_index, y = sent_score, color = factor(season))) + 
+  geom_line() +
+  labs(color = "Season") #color for season 
+```
+
+### By Rating
+
+Create a scatterplot of the `imdb_rating` versus the sentiment score (positive - negative), where the case is again an episode. Decide whether a linear model is a good fit to this relationship (optional, if you have had modeling classes, what model looks best?). Comment on what you find.
+
+```{r}
+ratings <- theoffice |> 
+  distinct(season, episode, episode_name, imdb_rating)
+
+episode_data <- episode_sentiment |>
+  left_join(ratings,
+            by = c("season", "episode", "episode_name"))
+
+ggplot(episode_data,
+       aes(x = sent_score, y = imdb_rating)) +
+  geom_point(alpha = 0.7) +
+  geom_smooth(method = "lm", se = FALSE, color = "red") +
+  labs(
+    x = "Sentiment Score",
+    y = "IMDb Rating",
+    title = "IMDb Rating vs Sentiment Score"
+  ) 
+```
+
+There is a slight increase when sentiment score goes up(higher scores) IMDb rating is also going up.
+
+We can fit a linear regression model and perform a global test at 0.05 level where we can test for a linear relationship between the response(imdb_rating) and predictor(Sentiment_score).
+
+𝛽1- slope coefficient for sentiment score.
+
+Ho: 𝛽1=0 vs Ha: 𝛽1≠0\
+Since p-value 0.00386 and lower than 0.05 we have enough evidence at 0.05 level to conclude that sentiment score is associated with IMDb rating. With a 𝛽1=0.003475, the estimated avarage change in IMDb rating is associated with 0.003475 unit increase in sent_score. Very slight increase.
+
+```{r}
+summary(lm(imdb_rating ~ sent_score, data = episode_data))
+```
+
+### Sentiment Negation
+
+Identify at least a few negations that change the sentiment values based on the text. Use this to recreate the graphs above (or do this first, then create the graphs).
+
+```{r}
+reversal_words <- c(
+  "not", "no", "never", "without",
+  "can't", "cannot", "won't", "don't", "didn't", "isn't", "aren't", "wasn't", "weren't"
+)
+
+negation_examples <- theoffice |>
+  unnest_tokens(bigram, text, token = "ngrams", n = 2) |>
+  separate(bigram, into = c("word1", "word2"), sep = " ", remove = TRUE) |>
+  filter(word1 %in% reversal_words) |>
+  inner_join(sentiments, by = c("word2" = "word")) |>
+  count(word1, word2, sentiment, sort = TRUE)
+
+negation_examples |> head(15)
+```
+
+```{r}
+neg_bigram_scores <- theoffice |>
+  unnest_tokens(bigram, text, token = "ngrams", n = 2) |> #get biagrams, not good etc. 
+  separate(bigram, into = c("word1", "word2"), sep = " ", remove = TRUE) |>
+  filter(word1 %in% reversal_words) |>
+  inner_join(sentiments, by = c("word2" = "word")) |>
+  transmute(
+    season, episode, episode_name, word2,
+    flip_score = if_else(sentiment == "positive", -1, 1)#flip the normal scorinf 
+  ) |>
+  group_by(season, episode, episode_name) |>
+  summarise(negation_score = sum(flip_score), .groups = "drop")
+```
+
+```{r}
+#remove so dont count twice 
+negated_words_by_ep <- theoffice |>
+  unnest_tokens(bigram, text, token = "ngrams", n = 2) |> 
+  separate(bigram, into = c("word1", "word2"), sep = " ", remove = TRUE) |>
+  filter(word1 %in% reversal_words) |>
+  distinct(season, episode, episode_name, word2)
+
+unigram_scores <- theoffice |>
+  unnest_tokens(word, text) |>
+  inner_join(sentiments, by = "word") |>
+  transmute(
+    season, episode, episode_name,
+    word,
+    uni_score = if_else(sentiment == "positive", 1L, -1L)
+  ) |>
+  anti_join(negated_words_by_ep, by = c("season", "episode", "episode_name", "word" = "word2")) |> #keep only the sentiment words that were not negated
+  group_by(season, episode, episode_name) |>
+  summarise(unigram_score = sum(uni_score), .groups = "drop")
+```
+
+```{r}
+episode_sentiment_neg <- full_join(
+  unigram_scores, neg_bigram_scores,
+  by = c("season", "episode", "episode_name")
+) |>
+  mutate(
+    unigram_score = replace_na(unigram_score, 0L),
+    negation_score = replace_na(negation_score, 0L),
+    sent_score = unigram_score + negation_score
+  ) |>
+  arrange(season, episode) |>
+  mutate(ep_index = row_number())
+```
+
+```{r}
+p2<-ggplot(episode_sentiment_neg,
+       aes(x = ep_index, y = sent_score, color = factor(season))) + 
+  geom_line() +
+  labs(color = "Season")
+
+p1#without negation
+p2
+```
+
+```{r}
+ratings <- theoffice |>
+  distinct(season, episode, episode_name, imdb_rating)
+
+episode_data_neg <- episode_sentiment_neg |>
+  left_join(ratings, by = c("season", "episode", "episode_name"))
+
+ggplot(episode_data_neg,
+       aes(x = sent_score, y = imdb_rating)) +
+  geom_point(alpha = 0.7) +
+  geom_smooth(method = "lm", se = FALSE, color = "red") +
+  labs(
+    x = "Sentiment Score",
+    y = "IMDb Rating",
+    title = "IMDb Rating vs Sentiment Score"
+  ) 
+```
