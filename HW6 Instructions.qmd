@@ -47,6 +47,8 @@ p1<-ggplot(episode_sentiment,
   labs(color = "Season") #color for season 
 ```
 
+**Comment: The plot is clear, but it might help to briefly describe any patterns you notice across seasons (for example, whether sentiment is generally increasing, decreasing, or varies a lot). This would make the plot more informative.**
+
 ### By Rating
 
 Create a scatterplot of the `imdb_rating` versus the sentiment score (positive - negative), where the case is again an episode. Decide whether a linear model is a good fit to this relationship (optional, if you have had modeling classes, what model looks best?). Comment on what you find.
@@ -70,14 +72,18 @@ ggplot(episode_data,
   ) 
 ```
 
+**Code suggestion: You could add the season as a color or grouping variable in this plot to see if the relationship between sentiment and rating differs across seasons. This might reveal additional patterns.**
+
 There is a slight increase when sentiment score goes up(higher scores) IMDb rating is also going up.
+
+**Comment: This is a good explanation, but you could make the takeaway a little clearer. For example, what does this relationship actually suggest about higher vs lower rated episodes?**
 
 We can fit a linear regression model and perform a global test at 0.05 level where we can test for a linear relationship between the response(imdb_rating) and predictor(Sentiment_score).
 
 𝛽1- slope coefficient for sentiment score.
 
 Ho: 𝛽1=0 vs Ha: 𝛽1≠0\
-Since p-value 0.00386 and lower than 0.05 we have enough evidence at 0.05 level to conclude that sentiment score is associated with IMDb rating. With a 𝛽1=0.003475, the estimated avarage change in IMDb rating is associated with 0.003475 unit increase in sent_score. Very slight increase.
+Since p-value 0.00386 and lower than 0.05 we have enough evidence at 0.05 level to conclude that sentiment score is associated with IMDb rating. With a 𝛽1=0.003475, the estimated avarage change in IMDb rating is associated with 0.003475 unit increase in sent_score. Very slight increase.ne
 
 ```{r}
 summary(lm(imdb_rating ~ sent_score, data = episode_data))
@@ -179,3 +185,5 @@ ggplot(episode_data_neg,
     title = "IMDb Rating vs Sentiment Score"
   ) 
 ```
+
+**Comment: It might help to briefly compare the results with and without negation and explain whether accounting for negation made a noticeable difference in the sentiment trends.**
